@@ -2,9 +2,6 @@ import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-import torchvision
-import torchvision.transforms as transforms
-from torch.utils.data import DataLoader
 
 class PrunableLinear(nn.Module):
     """A fully differentiable, self-pruning linear transformation layer."""
@@ -12,16 +9,20 @@ class PrunableLinear(nn.Module):
         super(PrunableLinear, self).__init__()
         self.in_features = in_features
         self.out_features = out_features
+        
         self.weight = nn.Parameter(torch.empty((out_features, in_features)))
         self.bias = nn.Parameter(torch.empty(out_features))
         self.gate_scores = nn.Parameter(torch.empty((out_features, in_features)))
+        
         self._initialize_parameters()
 
     def _initialize_parameters(self) -> None:
         nn.init.kaiming_uniform_(self.weight, a=math.sqrt(5))
-        fan_in, _ = nn.init._calculate_fan_in_and_fan_out(self.weight)
-        bound = 1 / math.sqrt(fan_in) if fan_in > 0 else 0
-        nn.init.uniform_(self.bias, -bound, bound)
+        if self.bias is not None:
+            fan_in, _ = nn.init._calculate_fan_in_and_fan_out(self.weight)
+            bound = 1 / math.sqrt(fan_in) if fan_in > 0 else 0
+            nn.init.uniform_(self.bias, -bound, bound)
+        # Initialize gate scores to 3.0 to prevent early signal collapse
         nn.init.constant_(self.gate_scores, 3.0)
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
@@ -32,6 +33,7 @@ class PrunableLinear(nn.Module):
         return F.linear(x, pruned_weights, self.bias)
 
 class PrunableCIFAR10MLP(nn.Module):
+    """Feed-Forward Network designed for CIFAR-10 image classification."""
     def __init__(self, hidden_dim: int = 1024, num_classes: int = 10):
         super(PrunableCIFAR10MLP, self).__init__()
         self.flatten = nn.Flatten()
@@ -76,8 +78,8 @@ def compute_adaptive_sparsity_loss(model: nn.Module, lambda_reg: float, collapse
     return lambda_reg * total_sparsity_loss
 
 def configure_decoupled_optimizer(model: nn.Module, learning_rate: float, weight_decay: float):
-    structural_weights =
-    metadata_parameters =
+    structural_weights = list()
+    metadata_parameters = list()
     for name, param in model.named_parameters():
         if not param.requires_grad:
             continue
